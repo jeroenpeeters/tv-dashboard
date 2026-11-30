@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Render the morning board with made-up data for the main weather types, to review the design.
+"""Render the morning board with made-up data for every weather type in every season, to review the design.
 
-Writes one PNG per case to out/mockups/ plus a contact sheet. No Home Assistant access needed.
+Writes one PNG per case to out/mockups/ plus a contact sheet per season. No Home Assistant access needed.
 """
 from pathlib import Path
 
@@ -38,41 +38,56 @@ BUSY = [
 ]
 EMPTY = [person("Ben"), person("Anna"), person("Kids")]
 
-#   name, date, weather(code, min, max, legs, jacket, umbrella), agenda, wissel, bins, bags
-CASES = [
-    ("01-zonnig-warm", "2026-07-08", (0, 16, 27, "Korte broek", "Geen jas", False), NORMAL, "mama", ["Restafval"], ["Zwemspullen"]),
-    ("02-zonnig-koud", "2026-12-09", (0, -2, 5, "Lange broek", "Dikke jas", False), NORMAL, None, ["Papier"], []),
-    ("03-half-bewolkt", "2026-05-13", (2, 11, 19, "Lange broek", "Dunne jas", False), NORMAL, None, ["PMD"], ["Gymspullen"]),
-    ("04-bewolkt", "2026-09-16", (3, 9, 14, "Lange broek", "Dunne jas", False), BUSY, "papa", [], ["Rugbyspullen"]),
-    ("05-mist", "2026-11-11", (45, 3, 8, "Lange broek", "Dikke jas", False), NORMAL, "papa", ["GFT"], []),
-    ("06-motregen", "2026-10-14", (51, 9, 14, "Lange broek", "Dunne jas", True), NORMAL, None, ["GFT", "PMD"], ["Zwemspullen", "Gymspullen"]),
-    ("07-regen", "2026-11-04", (63, 7, 11, "Lange broek", "Dunne jas", True), BUSY, "mama", [], ["Sportkleding aan"]),
-    ("08-sneeuw", "2026-01-14", (73, -4, 0, "Lange broek", "Dikke jas", False), EMPTY, None, [], []),
-    ("09-onweer", "2026-08-12", (95, 17, 24, "Lange broek", "Dunne jas", True), NORMAL, None, ["Restafval"], []),
-    ("10-heet", "2026-07-22", (1, 21, 33, "Korte broek", "Geen jas", False), NORMAL, None, [], ["Zwemspullen"]),
+# The weather types of the board: file name -> Open-Meteo code
+WEATHER = {"zonnig": 0, "half-bewolkt": 2, "bewolkt": 3, "mist": 45, "motregen": 51, "regen": 63, "sneeuw": 73, "onweer": 95}
+# season -> (a Wednesday in it, minimum, maximum); snow gets freezing temperatures in every season
+SEASONS = {"lente": ("2026-04-15", 7, 15), "zomer": ("2026-07-08", 16, 27),
+           "herfst": ("2026-10-14", 8, 14), "winter": ("2026-01-14", -1, 5)}
+# Varied per case, so the layout is checked with quiet, busy and empty days: (agenda, wissel, bins, bags)
+DAYS = [
+    (NORMAL, "mama", ["Restafval"], ["Zwemspullen"]),
+    (NORMAL, None, ["Papier"], []),
+    (NORMAL, None, ["PMD"], ["Gymspullen"]),
+    (BUSY, "papa", [], ["Rugbyspullen"]),
+    (NORMAL, "papa", ["GFT"], []),
+    (NORMAL, None, ["GFT", "PMD"], ["Zwemspullen", "Gymspullen"]),
+    (BUSY, "mama", [], ["Sportkleding aan"]),
+    (EMPTY, None, [], []),
 ]
+
+
+def clothing(code: int, lo: int, hi: int) -> tuple[str, str, bool]:
+    mean = (lo + hi) / 2
+    return ("Korte broek" if hi >= 22 else "Lange broek",
+            "Geen jas" if mean >= 18 else "Dunne jas" if mean >= 8 else "Dikke jas", code in (51, 63, 95))
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, day, (code, lo, hi, legs, jacket, umbrella), people, wissel, bins, bags in CASES:
-        people = [dict(p) for p in people]
-        if wissel:
-            people[2]["wissel"] = wissel   # the Kids card
-        data = {
-            "date": day, "weekday": 0, "bins": bins, "bags": bags, "people": people, "news": NEWS,
-            "weather": {"code": code, "min": lo, "max": hi, "legs": legs, "jacket": jacket, "umbrella": umbrella},
-        }
-        tvdash.render(tvdash.MORNING.as_uri(), OUT / f"{name}.png", data)
-        print("wrote", OUT / f"{name}.png")
+    for s, (season, (day, low, high)) in enumerate(SEASONS.items()):
+        names = []
+        for i, (kind, code) in enumerate(WEATHER.items()):
+            lo, hi = (-4, 0) if kind == "sneeuw" else (low, high)
+            legs, jacket, umbrella = clothing(code, lo, hi)
+            people, wissel, bins, bags = DAYS[(i + s) % len(DAYS)]
+            people = [dict(p) for p in people]
+            if wissel:
+                people[2]["wissel"] = wissel   # the Kids card
+            data = {
+                "date": day, "weekday": 0, "bins": bins, "bags": bags, "people": people, "news": NEWS,
+                "weather": {"code": code, "min": lo, "max": hi, "legs": legs, "jacket": jacket, "umbrella": umbrella},
+            }
+            names.append(f"{season}-{kind}")
+            tvdash.render(tvdash.MORNING.as_uri(), OUT / f"{names[-1]}.png", data)
+            print("wrote", OUT / f"{names[-1]}.png")
 
-    # Contact sheet: two columns, five rows, each tile 960x540.
-    sheet = Image.new("RGB", (1920, 540 * 5))
-    for i, case in enumerate(CASES):
-        tile = Image.open(OUT / f"{case[0]}.png").convert("RGB").resize((960, 540), Image.LANCZOS)
-        sheet.paste(tile, ((i % 2) * 960, (i // 2) * 540))
-    sheet.save(OUT / "overzicht.png")
-    print("wrote", OUT / "overzicht.png")
+        # Contact sheet of the season: two columns, four rows, each tile 960x540.
+        sheet = Image.new("RGB", (1920, 540 * 4))
+        for i, name in enumerate(names):
+            tile = Image.open(OUT / f"{name}.png").convert("RGB").resize((960, 540), Image.LANCZOS)
+            sheet.paste(tile, ((i % 2) * 960, (i // 2) * 540))
+        sheet.save(OUT / f"overzicht-{season}.png")
+        print("wrote", OUT / f"overzicht-{season}.png")
 
 
 if __name__ == "__main__":

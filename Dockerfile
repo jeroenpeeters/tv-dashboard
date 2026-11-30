@@ -34,7 +34,8 @@ COPY dashboard ./dashboard
 
 # Runs as a normal user; /data holds the TV pairing token and "what to go back to" (mount a volume there).
 RUN useradd --create-home --uid 1000 tvdash && mkdir /data /tmp/tvdash && chown tvdash /data /tmp/tvdash
-USER 1000:1000   # numeric, so Kubernetes can verify runAsNonRoot
+# Numeric, so Kubernetes can verify runAsNonRoot. (Docker has no inline comments: one after USER becomes part of the name.)
+USER 1000:1000
 VOLUME /data
 EXPOSE 8080
 

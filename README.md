@@ -163,7 +163,7 @@ secret scan. Platforms: `linux/amd64`; for ARM nodes set `PLATFORMS` in `release
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests          # no network, no TV needed
-.venv/bin/python mockups.py                             # ten made-up boards in out/mockups/, no Home Assistant needed
+.venv/bin/python mockups.py                             # every season and weather type with made-up data, in out/mockups/ (no Home Assistant needed)
 ```
 
 Run the CLI against your own setup with the gitignored files `.env` (`HASS_TOKEN=…`) and
